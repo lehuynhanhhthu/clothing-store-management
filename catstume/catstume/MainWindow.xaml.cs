@@ -956,18 +956,10 @@ namespace catstume
             });
             stack.Children.Add(botHeader);
 
-            // 1. Phản hồi văn bản từ AI
+            // 1. Phản hồi văn bản từ AI (render inline Markdown: **bold**, *italic*, `code`)
             if (!string.IsNullOrWhiteSpace(response.Reply))
             {
-                var replyBlock = new TextBlock
-                {
-                    Text = response.Reply,
-                    FontSize = 12.5,
-                    Foreground = (Brush)Application.Current.Resources["TextPrimaryBrush"],
-                    TextWrapping = TextWrapping.Wrap,
-                    LineHeight = 18
-                };
-                stack.Children.Add(replyBlock);
+                stack.Children.Add(BuildMarkdownTextBlock(response.Reply));
             }
 
             // 2. Hiển thị các tool đã gọi (ToolCalls) kèm trạng thái quyền
@@ -1192,6 +1184,70 @@ namespace catstume
 
             errBorder.Child = stack;
             AiChatMessagesPanel.Children.Add(errBorder);
+        }
+
+        private static TextBlock BuildMarkdownTextBlock(string text)
+        {
+            var tb = new TextBlock
+            {
+                FontSize = 12.5,
+                Foreground = (Brush)Application.Current.Resources["TextPrimaryBrush"],
+                TextWrapping = TextWrapping.Wrap,
+                LineHeight = 18
+            };
+
+            var regex = new System.Text.RegularExpressions.Regex(@"(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`\n]+`)");
+            int lastIndex = 0;
+
+            foreach (System.Text.RegularExpressions.Match match in regex.Matches(text))
+            {
+                if (match.Index > lastIndex)
+                {
+                    tb.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run
+                    {
+                        Text = text.Substring(lastIndex, match.Index - lastIndex)
+                    });
+                }
+
+                string token = match.Value;
+                if (token.StartsWith("**") && token.EndsWith("**") && token.Length > 4)
+                {
+                    tb.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run
+                    {
+                        Text = token.Substring(2, token.Length - 4),
+                        FontWeight = FontWeights.Bold
+                    });
+                }
+                else if (token.StartsWith("*") && token.EndsWith("*") && token.Length > 2)
+                {
+                    tb.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run
+                    {
+                        Text = token.Substring(1, token.Length - 2),
+                        FontStyle = Windows.UI.Text.FontStyle.Italic
+                    });
+                }
+                else if (token.StartsWith("`") && token.EndsWith("`") && token.Length > 2)
+                {
+                    tb.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run
+                    {
+                        Text = token.Substring(1, token.Length - 2),
+                        FontFamily = new FontFamily("Consolas"),
+                        Foreground = (Brush)Application.Current.Resources["PrimaryDarkBrush"]
+                    });
+                }
+
+                lastIndex = match.Index + match.Length;
+            }
+
+            if (lastIndex < text.Length)
+            {
+                tb.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run
+                {
+                    Text = text.Substring(lastIndex)
+                });
+            }
+
+            return tb;
         }
 
         private void ScrollChatToBottom()

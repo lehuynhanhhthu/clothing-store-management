@@ -10,6 +10,8 @@ using Microsoft.UI.Xaml.Media;
 using catstume.Products;
 using catstume.Reports;
 using catstume.Core.DTOs.Reports;
+using catstume.Core.Enums;
+using catstume.Services;
 using catstume.Shared;
 
 namespace catstume.UI
@@ -82,12 +84,25 @@ namespace catstume.UI
 
             try
             {
-                await Task.WhenAll(
-                    LoadKpiAsync(),
-                    LoadRevenueChartAsync(),
-                    LoadTopProductsAsync(),
-                    LoadLowStockAsync()
-                );
+                string? role = AuthService.Instance.CurrentRole;
+                if (string.Equals(role, RoleNames.Admin, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(role, RoleNames.Manager, StringComparison.OrdinalIgnoreCase))
+                {
+                    await Task.WhenAll(
+                        LoadKpiAsync(),
+                        LoadRevenueChartAsync(),
+                        LoadTopProductsAsync(),
+                        LoadLowStockAsync()
+                    );
+                }
+                else if (string.Equals(role, RoleNames.Sales, StringComparison.OrdinalIgnoreCase))
+                {
+                    await LoadSalesDashboardAsync();
+                }
+                else if (string.Equals(role, RoleNames.Warehouse, StringComparison.OrdinalIgnoreCase))
+                {
+                    await LoadWarehouseDashboardAsync();
+                }
             }
             catch (Exception ex)
             {
@@ -101,6 +116,56 @@ namespace catstume.UI
                     LoadingRing.Visibility = Visibility.Collapsed;
                 }
             }
+        }
+
+        private async Task LoadSalesDashboardAsync()
+        {
+            RevenueChartContainer.Children.Clear();
+            TopProductsContainer.Children.Clear();
+            LowStockContainer.Children.Clear();
+
+            KpiCustomersText.Text = "—";
+            KpiLowStockText.Text = "—";
+            LowStockBadgeText.Text = "Giới hạn quyền";
+            RenderEmptyNotice(RevenueChartContainer, "Doanh thu toàn hệ thống chỉ hiển thị với Admin / Manager.");
+            RenderEmptyNotice(TopProductsContainer, "Top sản phẩm toàn hệ thống chỉ hiển thị với Admin / Manager.");
+            RenderEmptyNotice(LowStockContainer, "Cảnh báo tồn kho chỉ hiển thị với Admin / Manager / Warehouse.");
+
+            try
+            {
+                var mySales = await _reportRepo.GetMySalesAsync();
+                if (mySales != null)
+                {
+                    KpiRevenueText.Text = mySales.CompletedRevenueFormatted;
+                    KpiRevenueSubText.Text = $"Doanh số cá nhân (Tạm tính: {mySales.TotalRevenueFormatted})";
+                    KpiOrdersText.Text = $"{mySales.TotalOrders:N0} đơn";
+                    KpiOrdersSubText.Text = $"{mySales.CompletedOrders:N0} hoàn thành • {mySales.ProcessingOrders:N0} xử lý";
+                }
+            }
+            catch
+            {
+                KpiRevenueText.Text = "0 đ";
+                KpiOrdersText.Text = "0 đơn";
+            }
+        }
+
+        private async Task LoadWarehouseDashboardAsync()
+        {
+            RevenueChartContainer.Children.Clear();
+            TopProductsContainer.Children.Clear();
+
+            KpiRevenueText.Text = "—";
+            KpiRevenueSubText.Text = "Không thuộc quyền Kho";
+            KpiOrdersText.Text = "—";
+            KpiOrdersSubText.Text = "Xem danh sách tại mục Đơn hàng";
+            KpiCustomersText.Text = "—";
+            KpiLowStockText.Text = "Đang tải...";
+
+            RenderEmptyNotice(RevenueChartContainer, "Doanh thu tài chính chỉ hiển thị với Admin / Manager.");
+            RenderEmptyNotice(TopProductsContainer, "Thống kê bán chạy chỉ hiển thị với Admin / Manager.");
+
+            await LoadLowStockAsync();
+            KpiLowStockText.Text = LowStockContainer.Children.Count > 0 ? "Xem bên dưới" : "0 biến thể";
         }
 
         private async Task LoadKpiAsync()
